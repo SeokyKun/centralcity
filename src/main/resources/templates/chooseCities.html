@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>도시 선택</title>
+</head>
+<body>
+
+<h2>중앙 도시 계산하기</h2>
+<p>아래 목록에서 도시를 2개 이상 선택하세요.</p>
+
+<!-- 에러 메시지 -->
+<div th:if="${errorMessage}">
+    <p th:text="${errorMessage}" style="color: red;"></p>
+</div>
+
+<form action="/calculate" method="post">
+
+    <div th:each="city : ${cities}">
+        <label>
+            <!-- ★ name 이 꼭 selectedCities 여야 함 -->
+            <input type="checkbox" name="selectedCities"
+                   th:value="${city.name}">
+            <span th:text="${city.name}"></span>
+        </label>
+        <br>
+    </div>
+
+    <br>
+    <button type="submit">중앙 도시 계산</button>
+</form>
+
+</body>
+</html>

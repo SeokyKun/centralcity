@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>중앙 도시 결과</title>
+</head>
+<body>
+
+<h2>중앙 도시 결과</h2>
+
+<p>
+    선택한 도시들:
+    <span th:each="c, iter : ${selectedCities}">
+        <span th:text="${c}"></span>
+        <!-- 마지막 요소가 아니면 쉼표 출력 -->
+        <span th:if="${!iter.last}">, </span>
+    </span>
+</p>
+
+<div th:if="${result != null}">
+    <h3>
+        중앙 도시는:
+        <span th:text="${result.name}"></span>
+    </h3>
+</div>
+<div th:if="${result == null}">
+    <p>중앙 도시를 찾을 수 없습니다.</p>
+</div>
+
+<br>
+<a href="/">다시 계산하기</a>
+
+</body>
+</html>
