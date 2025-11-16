@@ -2,33 +2,199 @@
 <html xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="UTF-8">
-    <title>도시 선택</title>
+    <title>중앙 도시 선택</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+    <style>
+        /* CSS: 전체 스크롤 없는 통짜 페이지 레이아웃 */
+        html, body {
+            height: 100%;
+            margin: 0;
+            overflow: hidden; /* 전체 스크롤 방지 */
+            font-family: Arial, sans-serif;
+        }
+        #container {
+            display: flex;
+            height: 100%;
+        }
+        #map-area {
+            flex: 3; /* 왼쪽 지도 영역 (3/4 너비) */
+            height: 100%;
+            background-color: #eee;
+        }
+        #control-area {
+            flex: 1; /* 오른쪽 선택 영역 (1/4 너비) */
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            background-color: #f8f9fa;
+        }
+        #search-filter {
+            margin-bottom: 15px;
+        }
+        #city-search {
+            width: 100%;
+            padding: 8px;
+            box-sizing: border-box;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+        }
+        #city-selection-form {
+            display: flex;
+            flex-direction: column;
+            flex-grow: 1; /* 남은 공간을 차지 */
+            min-height: 0; /* Flexbox의 높이 계산 문제 방지 */
+        }
+        #city-checkbox-list {
+            flex-grow: 1;
+            overflow-y: auto; /* ★ 스크롤 활성화 ★ */
+            margin-bottom: 15px;
+            padding-right: 10px;
+            max-height: 75vh; /* 명시적 높이 설정으로 스크롤 기준 확보 */
+        }
+        #city-checkbox-list label {
+            display: block;
+            padding: 5px 0;
+            cursor: pointer;
+        }
+        #city-checkbox-list label:hover {
+            background-color: #e9ecef;
+        }
+        button[type="submit"] {
+            padding: 10px;
+            background-color: #007bff;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        button[type="submit"]:hover {
+            background-color: #0056b3;
+        }
+    </style>
 </head>
 <body>
 
-<h2>중앙 도시 계산하기</h2>
-<p>아래 목록에서 도시를 2개 이상 선택하세요.</p>
-
-<!-- 에러 메시지 -->
-<div th:if="${errorMessage}">
-    <p th:text="${errorMessage}" style="color: red;"></p>
-</div>
-
-<form action="/calculate" method="post">
-
-    <div th:each="city : ${cities}">
-        <label>
-            <!-- ★ name 이 꼭 selectedCities 여야 함 -->
-            <input type="checkbox" name="selectedCities"
-                   th:value="${city.name}">
-            <span th:text="${city.name}"></span>
-        </label>
-        <br>
+<div id="container">
+    <div id="map-area">
     </div>
 
-    <br>
-    <button type="submit">중앙 도시 계산</button>
-</form>
+    <div id="control-area">
+        <h2>중앙 도시 계산하기</h2>
+        <p>아래 목록에서 도시를 2개 이상 선택하세요.</p>
+
+        <div th:if="${errorMessage}">
+            <p th:text="${errorMessage}" style="color: red; font-weight: bold;"></p>
+        </div>
+
+        <div id="search-filter">
+            <input type="text" id="city-search" placeholder="도시 검색...">
+        </div>
+
+        <form action="/calculate" method="post" id="city-selection-form">
+            <div id="city-checkbox-list">
+                <script th:inline="javascript">
+                    /*<![CDATA[*/
+                    // Thymeleaf에서 받은 도시 데이터를 JS 변수에 저장
+                    const ALL_CITIES_DATA = [[${cities}]];
+                    /*]]>*/
+                </script>
+
+                <div th:each="city : ${cities}">
+                    <label th:data-lat="${city.lat}" th:data-lon="${city.lon}">
+                        <input type="checkbox" name="selectedCities" th:value="${city.name}">
+                        <span th:text="${city.name}"></span>
+                    </label>
+                </div>
+            </div>
+
+            <button type="submit">중앙 도시 계산</button>
+        </form>
+    </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+
+        // --- 1. 지도 초기화 ---
+        // 대한민국 중심 위경도 [36.5, 127.8]로 설정
+        const map = L.map('map-area').setView([36.5, 127.8], 7);
+
+        // 지도 렌더링 문제 해결: 레이아웃이 잡힌 후 맵 크기를 다시 계산하도록 강제 (Leaflet 버그 회피)
+        setTimeout(() => {
+            map.invalidateSize();
+        }, 100);
+
+        // 지도 타일 레이어 설정 (OpenStreetMap)
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 18,
+            attribution: '© OpenStreetMap contributors'
+        }).addTo(map);
+
+        const markers = {}; // 지도에 표시된 마커를 저장할 객체
+
+        // --- 2. 도시 검색 필터 로직 ---
+        const searchInput = document.getElementById('city-search');
+        const cityLabels = document.querySelectorAll('#city-checkbox-list label');
+
+        searchInput.addEventListener('keyup', function() {
+            const filter = searchInput.value.toLowerCase();
+
+            cityLabels.forEach(label => {
+                const cityName = label.querySelector('span').textContent.trim().toLowerCase();
+                // 도시 이름에 필터 문자열이 포함되면 표시, 아니면 숨김
+                if (cityName.includes(filter)) {
+                    label.style.display = "block";
+                } else {
+                    label.style.display = "none";
+                }
+            });
+        });
+
+        // --- 3. 체크박스 지도 연동 로직 (체크/줌인/마커) ---
+        cityLabels.forEach(label => {
+            const checkbox = label.querySelector('input[type="checkbox"]');
+            const cityName = checkbox.value;
+            const lat = parseFloat(label.dataset.lat);
+            const lon = parseFloat(label.dataset.lon);
+
+            // 체크박스 클릭 이벤트 리스너
+            checkbox.addEventListener('change', function() {
+                if (this.checked) {
+                    // ★ 선택 시, flyTo로 부드럽게 해당 도시로 이동 및 줌인 (줌 레벨 12) ★
+                    map.flyTo([lat, lon], 12, {duration: 1.0});
+
+                    // 마커 추가 및 팝업 표시
+                    const marker = L.marker([lat, lon]).addTo(map).bindPopup(cityName).openPopup();
+                    markers[cityName] = marker;
+                } else {
+                    // 해제 시, 해당 도시의 마커 제거
+                    if (markers[cityName]) {
+                        map.removeLayer(markers[cityName]);
+                        delete markers[cityName];
+                    }
+
+                    // 체크된 도시가 남아있다면, 마지막으로 체크된 도시로 뷰 이동
+                    const checkedCities = document.querySelectorAll('input[name="selectedCities"]:checked');
+                    if (checkedCities.length > 0) {
+                        const lastChecked = checkedCities[checkedCities.length - 1];
+                        const lastLabel = lastChecked.closest('label');
+                        const lastLat = parseFloat(lastLabel.dataset.lat);
+                        const lastLon = parseFloat(lastLabel.dataset.lon);
+
+                        // ★ 남은 도시로 flyTo를 사용하여 부드럽게 이동 ★
+                        map.flyTo([lastLat, lastLon], 12, {duration: 1.0});
+                    } else {
+                        // 모두 해제되면 초기 시점으로 돌아가기
+                        // ★ 초기 시점으로 flyTo를 사용하여 부드럽게 이동 ★
+                        map.flyTo([36.5, 127.8], 7, {duration: 1.0});
+                    }
+                }
+            });
+        });
+    });
+</script>
 
 </body>
 </html>

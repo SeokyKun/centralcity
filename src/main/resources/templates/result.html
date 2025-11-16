@@ -3,32 +3,104 @@
 <head>
     <meta charset="UTF-8">
     <title>중앙 도시 결과</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+    <style>
+        /* CSS: 결과 화면 레이아웃 */
+        body {
+            font-family: Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+        }
+        #result-info {
+            margin-bottom: 20px;
+        }
+        #map-area-result {
+            width: 100%;
+            height: 500px; /* 지도를 볼 수 있도록 높이 설정 */
+            border: 1px solid #ccc;
+            margin-top: 20px;
+        }
+        a {
+            padding: 10px;
+            background-color: #007bff;
+            color: white;
+            text-decoration: none;
+            border-radius: 4px;
+            display: inline-block;
+        }
+        a:hover {
+            background-color: #0056b3;
+        }
+    </style>
 </head>
 <body>
 
-<h2>중앙 도시 결과</h2>
+<div id="result-info">
+    <h2>중앙 도시 결과</h2>
 
-<p>
-    선택한 도시들:
-    <span th:each="c, iter : ${selectedCities}">
-        <span th:text="${c}"></span>
-        <!-- 마지막 요소가 아니면 쉼표 출력 -->
-        <span th:if="${!iter.last}">, </span>
-    </span>
-</p>
+    <p>
+        선택한 도시들:
+        <span th:each="c, iter : ${selectedCities}">
+            <span th:text="${c}"></span>
+            <span th:if="${!iter.last}">, </span>
+        </span>
+    </p>
 
-<div th:if="${result != null}">
-    <h3>
-        중앙 도시는:
-        <span th:text="${result.name}"></span>
-    </h3>
+    <div th:if="${result != null}">
+        <h3>
+            중앙 도시는: <span th:text="${result.name}" style="color: blue; font-weight: bold;"></span>
+        </h3>
+    </div>
+    <div th:if="${result == null}">
+        <p>중앙 도시를 찾을 수 없습니다.</p>
+    </div>
+
+    <br>
+    <a href="/">다시 계산하기</a>
 </div>
-<div th:if="${result == null}">
-    <p>중앙 도시를 찾을 수 없습니다.</p>
-</div>
 
-<br>
-<a href="/">다시 계산하기</a>
+<div id="map-area-result"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script th:if="${result != null}" th:inline="javascript">
+    /*<![CDATA[*/
+    document.addEventListener('DOMContentLoaded', function() {
+        // Controller에서 전달받은 중앙 도시의 위경도 데이터
+        const resultName = [[${result.name}]];
+        const resultLat = [[${resultLat}]];
+        const resultLon = [[${resultLon}]];
+
+        // --- 지도 초기화 ---
+        // 초기 뷰를 넓은 범위(줌 레벨 7, 대한민국 중심)로 설정하여 애니메이션 시작점을 만듭니다.
+        const map = L.map('map-area-result').setView([36.5, 127.8], 7);
+
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 18,
+            attribution: '© OpenStreetMap contributors'
+        }).addTo(map);
+
+        // 지도 렌더링 문제 해결 및 부드러운 줌인 애니메이션 실행
+        setTimeout(() => {
+            map.invalidateSize();
+
+            // ★ flyTo()를 사용하여 중앙 도시 위치로 부드럽게 애니메이션 이동 및 줌인 ★
+            map.flyTo([resultLat, resultLon], 12, {
+                duration: 1.5 // 1.5초 동안 부드럽게 이동
+            });
+
+            // --- 결과 도시에 마커 표시 ---
+            L.marker([resultLat, resultLon])
+                .addTo(map)
+                .bindPopup(`<b>★ 중앙 도시: ${resultName}</b>`)
+                .openPopup();
+        }, 100);
+    });
+    /*]]>*/
+</script>
 
 </body>
 </html>
